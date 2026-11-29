@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   Bookmark,
   Compass,
@@ -257,84 +258,134 @@ export default function App() {
     { id: 'profile', label: 'Profile', icon: User },
   ];
 
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
   const isSidebarMini = sidebarCollapsed || Boolean(watchingVideoId);
 
   return (
     <div className="min-h-screen bg-white text-[#0F0F0F] dark:bg-[#0F0F0F] dark:text-[#F1F1F1]">
       {/* Authentic YouTube-style Sticky Top Header (56px) */}
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-md px-3 sm:px-4">
-        {/* Left: Hamburger + FocusTube Play Logo */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            aria-label="Toggle sidebar navigation"
-            className="hidden md:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-2 sm:gap-3 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-md px-3 sm:px-4">
+        {mobileSearchOpen ? (
+          <form
+            onSubmit={(e) => {
+              handleHeaderSearchSubmit(e);
+              setMobileSearchOpen(false);
+            }}
+            className="flex w-full items-center gap-2 sm:hidden"
           >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectNav('home')}
-            className="rounded-lg px-1 py-1 focus-visible:outline-2 focus-visible:outline-[#3EA6FF]"
-          >
-            <YouTubeStyleLogo />
-          </button>
-        </div>
-
-        {/* Center: Pill Search Bar */}
-        <form
-          onSubmit={handleHeaderSearchSubmit}
-          className="flex flex-1 max-w-[600px] items-center mx-1 sm:mx-4"
-        >
-          <div className="flex w-full items-center">
-            <input
-              type="search"
-              value={headerSearch}
-              onChange={(e) => setHeaderSearch(e.target.value)}
-              placeholder="Search educational videos"
-              aria-label="Search educational videos"
-              className="h-9 sm:h-10 w-full rounded-l-full border border-[#CCCCCC] dark:border-[#303030] bg-white dark:bg-[#121212] pl-4 pr-3 text-sm text-[#0F0F0F] dark:text-[#F1F1F1] placeholder:text-[#606060] dark:placeholder:text-[#888888] focus:border-[#065FD4] dark:focus:border-[#3EA6FF] focus:outline-none"
-            />
             <button
-              type="submit"
-              aria-label="Search"
-              className="h-9 sm:h-10 w-12 sm:w-16 flex items-center justify-center rounded-r-full border border-l-0 border-[#CCCCCC] dark:border-[#303030] bg-[#F8F8F8] dark:bg-[#222222] text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-[#F0F0F0] dark:hover:bg-[#2F2F2F] transition-colors shrink-0"
+              type="button"
+              onClick={() => setMobileSearchOpen(false)}
+              aria-label="Close search"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
-              <Search className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+              <ArrowLeft className="w-5 h-5" />
             </button>
-          </div>
-        </form>
+            <div className="flex flex-1 items-center">
+              <input
+                type="search"
+                autoFocus
+                value={headerSearch}
+                onChange={(e) => setHeaderSearch(e.target.value)}
+                placeholder="Search educational videos"
+                aria-label="Search educational videos"
+                className="h-9 w-full rounded-l-full border border-[#CCCCCC] dark:border-[#303030] bg-white dark:bg-[#121212] pl-4 pr-3 text-sm text-[#0F0F0F] dark:text-[#F1F1F1] focus:border-[#065FD4] dark:focus:border-[#3EA6FF] focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Search"
+                className="h-9 w-12 flex items-center justify-center rounded-r-full border border-l-0 border-[#CCCCCC] dark:border-[#303030] bg-[#F8F8F8] dark:bg-[#222222] text-[#0F0F0F] dark:text-[#F1F1F1] shrink-0"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {/* Left: Hamburger + FocusTube Play Logo */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((c) => !c)}
+                aria-label="Toggle sidebar navigation"
+                className="hidden md:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
 
-        {/* Right: PWA Install + Theme Toggle + User Avatar */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <div className="hidden sm:block">
-            <PWAInstallButton compact />
-          </div>
+              <button
+                type="button"
+                onClick={() => handleSelectNav('home')}
+                className="rounded-lg px-1 py-1 focus-visible:outline-2 focus-visible:outline-[#3EA6FF]"
+              >
+                <YouTubeStyleLogo />
+              </button>
+            </div>
 
-          <button
-            type="button"
-            aria-label="Toggle color theme"
-            onClick={() =>
-              void handleUpdatePreferences({
-                theme: user?.theme === 'dark' ? 'light' : 'dark',
-              })
-            }
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-          >
-            {user?.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </button>
+            {/* Center: Pill Search Bar (Tablet & Desktop) */}
+            <form
+              onSubmit={handleHeaderSearchSubmit}
+              className="hidden sm:flex flex-1 max-w-[600px] items-center mx-2 md:mx-4"
+            >
+              <div className="flex w-full items-center">
+                <input
+                  type="search"
+                  value={headerSearch}
+                  onChange={(e) => setHeaderSearch(e.target.value)}
+                  placeholder="Search educational videos"
+                  aria-label="Search educational videos"
+                  className="h-10 w-full rounded-l-full border border-[#CCCCCC] dark:border-[#303030] bg-white dark:bg-[#121212] pl-4 pr-3 text-sm text-[#0F0F0F] dark:text-[#F1F1F1] placeholder:text-[#606060] dark:placeholder:text-[#888888] focus:border-[#065FD4] dark:focus:border-[#3EA6FF] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  aria-label="Search"
+                  className="h-10 w-16 flex items-center justify-center rounded-r-full border border-l-0 border-[#CCCCCC] dark:border-[#303030] bg-[#F8F8F8] dark:bg-[#222222] text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-[#F0F0F0] dark:hover:bg-[#2F2F2F] transition-colors shrink-0"
+                >
+                  <Search className="w-[18px] h-[18px]" />
+                </button>
+              </div>
+            </form>
 
-          <button
-            type="button"
-            onClick={() => handleSelectNav('profile')}
-            aria-label="Open profile"
-            className="h-8 w-8 rounded-full bg-[#065FD4] dark:bg-[#3EA6FF] flex items-center justify-center text-xs font-bold text-white dark:text-[#0F0F0F] shrink-0"
-          >
-            {(user?.name || 'F').slice(0, 1).toUpperCase()}
-          </button>
-        </div>
+            {/* Right: Mobile Search Icon + PWA Install + Theme Toggle + User Avatar */}
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(true)}
+                aria-label="Search videos"
+                className="flex sm:hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+
+              <div className="hidden sm:block">
+                <PWAInstallButton compact />
+              </div>
+
+              <button
+                type="button"
+                aria-label="Toggle color theme"
+                onClick={() =>
+                  void handleUpdatePreferences({
+                    theme: user?.theme === 'dark' ? 'light' : 'dark',
+                  })
+                }
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              >
+                {user?.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectNav('profile')}
+                aria-label="Open profile"
+                className="h-8 w-8 rounded-full bg-[#065FD4] dark:bg-[#3EA6FF] flex items-center justify-center text-xs font-bold text-white dark:text-[#0F0F0F] shrink-0"
+              >
+                {(user?.name || 'F').slice(0, 1).toUpperCase()}
+              </button>
+            </div>
+          </>
+        )}
       </header>
 
       {/* Desktop Left Sidebar (Expanded 240px or Mini-Rail 72px like YouTube) */}

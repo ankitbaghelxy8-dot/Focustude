@@ -7,8 +7,10 @@ import type {
   UserProfile,
   VideoItem,
 } from '../types/focustube';
+import { localDemoStore } from './localDemoStore';
 
 let memoryAuthToken: string | null = null;
+let backendAvailable: boolean | null = null;
 
 export function setAuthToken(token: string | null) {
   memoryAuthToken = token;
@@ -33,7 +35,8 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   });
 
   const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : await res.text();
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json() : await res.text();
 
   if (!res.ok) {
     const message =
@@ -48,7 +51,45 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     throw error;
   }
 
+  if (!isJson) {
+    const error = new Error('Backend API unavailable (non-JSON response)') as Error & {
+      status?: number;
+    };
+    error.status = 404;
+    throw error;
+  }
+
+  backendAvailable = true;
   return data as T;
+}
+
+function shouldFallbackToDemo(err: unknown): boolean {
+  if (backendAvailable === false) return true;
+  if (err instanceof TypeError) {
+    // Network / offline error
+    return true;
+  }
+  const status = (err as { status?: number })?.status;
+  // Static hosts like Vercel return 404 or 405 for Express /api/* routes when only dist/ is deployed
+  if (status === 404 || status === 405) {
+    backendAvailable = false;
+    return true;
+  }
+  return false;
+}
+
+async function withDemoFallback<T>(remoteCall: () => Promise<T>, fallbackCall: () => T): Promise<T> {
+  if (backendAvailable === false) {
+    return fallbackCall();
+  }
+  try {
+    return await remoteCall();
+  } catch (err) {
+    if (shouldFallbackToDemo(err)) {
+      return fallbackCall();
+    }
+    throw err;
+  }
 }
 
 export function formatViews(count: number): string {
@@ -65,25 +106,60 @@ export function formatMinutesHuman(minutes: number): string {
 }
 
 export const api = {
-  getSystemStatus: () => apiFetch<SystemStatus>('/api/system/status'),
-  getMe: () => apiFetch<{ user: UserProfile }>('/api/auth/me'),
-  login: (email: string, password: string) =>
-    apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-  register: (name: string, email: string, password: string) =>
-    apiFetch<{ token: string; user: UserProfile }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, password }),
-    }),
+  getSystemStatus: () =>
+    withDemoFallback(
+      () => apiFetch<SystemStatus>('/api/system/status'),
+      () => localDemoStore.getSystemStatus()
+    ),
+  getMe: () =>
+    withDemoFallback(
+      () => apiFetch<{ user: UserProfile }>('/api/auth/me'),
+      () => localDemoStore.getMe()
+    ),
+  login: async (email: string, password: string) => {
+    try {
+      return await apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+    } catch (err) {
+      if (shouldFallbackToDemo(err)) {
+        throw new Error(
+          'Account sign-in requires the Node.js backend server. You can continue using all FocusTube learning features in Guest Demo Mode.'
+        );
+      }
+      throw err;
+    }
+  },
+  register: async (name: string, email: string, password: string) => {
+    try {
+      return await apiFetch<{ token: string; user: UserProfile }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password }),
+      });
+    } catch (err) {
+      if (shouldFallbackToDemo(err)) {
+        throw new Error(
+          'Account registration requires the Node.js backend server. You can continue using all FocusTube learning features in Guest Demo Mode.'
+        );
+      }
+      throw err;
+    }
+  },
   updatePreferences: (prefs: Partial<UserProfile>) =>
-    apiFetch<{ user: UserProfile }>('/api/user/preferences', {
-      method: 'PATCH',
-      body: JSON.stringify(prefs),
-    }),
+    withDemoFallback(
+      () =>
+        apiFetch<{ user: UserProfile }>('/api/user/preferences', {
+          method: 'PATCH',
+          body: JSON.stringify(prefs),
+        }),
+      () => localDemoStore.updatePreferences(prefs)
+    ),
   getHomeFeed: (category: FocusTubeCategory | 'All' = 'All') =>
-    apiFetch<HomeFeedData>(`/api/videos/home?category=${encodeURIComponent(category)}`),
+    withDemoFallback(
+      () => apiFetch<HomeFeedData>(`/api/videos/home?category=${encodeURIComponent(category)}`),
+      () => localDemoStore.getHomeFeed(category)
+    ),
   getVideos: (params: {
     category?: FocusTubeCategory | 'All';
     q?: string;
@@ -101,92 +177,159 @@ export const api = {
     if (params.status) search.set('status', params.status);
     if (params.page) search.set('page', String(params.page));
     if (params.limit) search.set('limit', String(params.limit));
-    return apiFetch<{
-      videos: VideoItem[];
-      total: number;
-      page: number;
-      limit: number;
-      hasMore: boolean;
-    }>(`/api/videos?${search.toString()}`);
+    return withDemoFallback(
+      () =>
+        apiFetch<{
+          videos: VideoItem[];
+          total: number;
+          page: number;
+          limit: number;
+          hasMore: boolean;
+        }>(`/api/videos?${search.toString()}`),
+      () => localDemoStore.getVideos(params)
+    );
   },
   getVideoDetail: (id: string) =>
-    apiFetch<{ video: VideoItem; related: VideoItem[]; nextVideo: VideoItem | null }>(
-      `/api/videos/${encodeURIComponent(id)}`
+    withDemoFallback(
+      () =>
+        apiFetch<{ video: VideoItem; related: VideoItem[]; nextVideo: VideoItem | null }>(
+          `/api/videos/${encodeURIComponent(id)}`
+        ),
+      () => localDemoStore.getVideoDetail(id)
     ),
-  searchYouTubeLive: (params: {
+  searchYouTubeLive: async (params: {
     query: string;
     category?: FocusTubeCategory | 'All';
     pageToken?: string;
-  }) =>
-    apiFetch<{
-      videos: VideoItem[];
-      nextPageToken: string | null;
-      stats: {
-        fetched: number;
-        approved: number;
-        held: number;
-        rejected: number;
-        skippedDuplicates: number;
-      };
-    }>('/api/youtube/search', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    }),
-  evaluateVideoAI: (payload: {
+  }) => {
+    try {
+      return await apiFetch<{
+        videos: VideoItem[];
+        nextPageToken: string | null;
+        stats: {
+          fetched: number;
+          approved: number;
+          held: number;
+          rejected: number;
+          skippedDuplicates: number;
+        };
+      }>('/api/youtube/search', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+    } catch (err) {
+      if (shouldFallbackToDemo(err)) {
+        throw new Error(
+          'Live YouTube + Gemini search requires the Node.js backend server with YOUTUBE_API_KEY and GEMINI_API_KEY. Browsing curated educational videos in Demo Mode.'
+        );
+      }
+      throw err;
+    }
+  },
+  evaluateVideoAI: async (payload: {
     videoUrlOrId?: string;
     title?: string;
     description?: string;
     channelTitle?: string;
     durationSeconds?: number;
     categoryHint?: string;
-  }) =>
-    apiFetch<{
-      video: { id: string; title: string; channelTitle: string; durationFormatted: string };
-      evaluation: {
-        score: number;
-        status: 'approved' | 'review' | 'rejected';
-        matchedCategory: FocusTubeCategory;
-        educationalValue: number;
-        practicalUsefulness: number;
-        clickbaitRisk: number;
-        entertainmentBias: number;
-        reasoning: string;
-        keyTakeaways: string[];
-      };
-      savedToLibrary: boolean;
-    }>('/api/ai/evaluate', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  getSavedVideos: () => apiFetch<{ videos: VideoItem[] }>('/api/saved'),
+  }) => {
+    try {
+      return await apiFetch<{
+        video: { id: string; title: string; channelTitle: string; durationFormatted: string };
+        evaluation: {
+          score: number;
+          status: 'approved' | 'review' | 'rejected';
+          matchedCategory: FocusTubeCategory;
+          educationalValue: number;
+          practicalUsefulness: number;
+          clickbaitRisk: number;
+          entertainmentBias: number;
+          reasoning: string;
+          keyTakeaways: string[];
+        };
+        savedToLibrary: boolean;
+      }>('/api/ai/evaluate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (shouldFallbackToDemo(err)) {
+        throw new Error(
+          'Live Gemini AI evaluation requires the Node.js backend server with GEMINI_API_KEY configured.'
+        );
+      }
+      throw err;
+    }
+  },
+  getSavedVideos: () =>
+    withDemoFallback(
+      () => apiFetch<{ videos: VideoItem[] }>('/api/saved'),
+      () => localDemoStore.getSavedVideos()
+    ),
   saveVideo: (videoId: string) =>
-    apiFetch<{ saved: boolean; videoId: string }>(`/api/saved/${encodeURIComponent(videoId)}`, {
-      method: 'POST',
-    }),
+    withDemoFallback(
+      () =>
+        apiFetch<{ saved: boolean; videoId: string }>(`/api/saved/${encodeURIComponent(videoId)}`, {
+          method: 'POST',
+        }),
+      () => localDemoStore.saveVideo(videoId)
+    ),
   unsaveVideo: (videoId: string) =>
-    apiFetch<{ saved: boolean; videoId: string }>(`/api/saved/${encodeURIComponent(videoId)}`, {
-      method: 'DELETE',
-    }),
+    withDemoFallback(
+      () =>
+        apiFetch<{ saved: boolean; videoId: string }>(`/api/saved/${encodeURIComponent(videoId)}`, {
+          method: 'DELETE',
+        }),
+      () => localDemoStore.unsaveVideo(videoId)
+    ),
   trackProgress: (payload: {
     videoId: string;
     addSeconds?: number;
     watchedSeconds?: number;
     markCompleted?: boolean;
   }) =>
-    apiFetch<{
-      videoId: string;
-      watchedSeconds: number;
-      completed: boolean;
-      dashboard: LearningDashboardData;
-    }>('/api/progress/track', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  getDashboard: () => apiFetch<LearningDashboardData>('/api/progress/dashboard'),
-  getDiscoveryRuns: () => apiFetch<{ runs: DiscoveryRun[] }>('/api/discovery/runs'),
-  triggerDiscovery: (category?: FocusTubeCategory) =>
-    apiFetch<{ result: unknown; runs: DiscoveryRun[] }>('/api/discovery/trigger', {
-      method: 'POST',
-      body: JSON.stringify(category ? { category } : {}),
-    }),
+    withDemoFallback(
+      () =>
+        apiFetch<{
+          videoId: string;
+          watchedSeconds: number;
+          completed: boolean;
+          dashboard: LearningDashboardData;
+        }>('/api/progress/track', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      () => localDemoStore.trackProgress(payload)
+    ),
+  getDashboard: () =>
+    withDemoFallback(
+      () => apiFetch<LearningDashboardData>('/api/progress/dashboard'),
+      () => localDemoStore.getDashboard()
+    ),
+  getDiscoveryRuns: () =>
+    withDemoFallback(
+      () => apiFetch<{ runs: DiscoveryRun[] }>('/api/discovery/runs'),
+      () => localDemoStore.getDiscoveryRuns()
+    ),
+  triggerDiscovery: async (category?: FocusTubeCategory) => {
+    try {
+      return await apiFetch<{ result: unknown; runs: DiscoveryRun[] }>('/api/discovery/trigger', {
+        method: 'POST',
+        body: JSON.stringify(category ? { category } : {}),
+      });
+    } catch (err) {
+      if (shouldFallbackToDemo(err)) {
+        return {
+          result: {
+            status: 'skipped_demo',
+            message:
+              'Automatic discovery requires the Node.js backend server with YOUTUBE_API_KEY and GEMINI_API_KEY. Demo library is active.',
+          },
+          runs: [],
+        };
+      }
+      throw err;
+    }
+  },
 };
