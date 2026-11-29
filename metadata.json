@@ -1,0 +1,6 @@
+{
+  "name": "FocusTube",
+  "description": "Watch Less. Learn More. A distraction-free, AI-curated educational video discovery Progressive Web App.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
